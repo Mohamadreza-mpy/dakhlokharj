@@ -1,12 +1,14 @@
 <script setup>
 import { computed, onMounted, ref, watch } from 'vue';
 import { RouterLink, useRoute, useRouter } from 'vue-router';
+import JalaliDatePicker from '../components/ui/JalaliDatePicker.vue';
 import { apiError } from '../api/http';
 import { createConsumption } from '../api/consumptions.api';
 import { getPurchase } from '../api/purchases.api';
 import { getMembers } from '../api/rooms.api';
 import { useToastStore } from '../stores/toast';
-import { formatJalaliDate, formatQuantity, formatToman, localDateTimeValue, requestId, toMilliUnits } from '../utils/number';
+import { formatJalaliDay, jalaliDateToIso, localJalaliDate } from '../utils/jalali';
+import { formatQuantity, formatToman, requestId, toMilliUnits } from '../utils/number';
 
 const route = useRoute();
 const router = useRouter();
@@ -18,7 +20,8 @@ const busy = ref(false);
 const error = ref('');
 const result = ref(null);
 const requestKey = ref(requestId());
-const form = ref({ consumer_member_id: '', quantity: '', consumed_at: localDateTimeValue(), note: '' });
+const consumptionDate = ref(localJalaliDate());
+const form = ref({ consumer_member_id: '', quantity: '', note: '' });
 const quantityMilliUnits = computed(() => toMilliUnits(form.value.quantity));
 const remaining = computed(() => purchase.value?.remaining_quantity_milliunits ?? 0);
 const approximateAmount = computed(() => {
@@ -58,6 +61,11 @@ async function submit() {
         error.value = 'برای واحد عدد و بسته، مقدار مصرف باید کامل باشد.';
         return;
     }
+    const consumedOn = jalaliDateToIso(consumptionDate.value);
+    if (consumedOn === null) {
+        error.value = 'تاریخ مصرف معتبر نیست.';
+        return;
+    }
 
     busy.value = true;
     try {
@@ -65,7 +73,7 @@ async function submit() {
             request_id: requestKey.value,
             consumer_member_id: Number(form.value.consumer_member_id),
             quantity_milliunits: quantityMilliUnits.value,
-            consumed_at: new Date(form.value.consumed_at).toISOString(),
+            consumed_at: consumedOn,
             ...(form.value.note.trim() ? { note: form.value.note.trim() } : {}),
         });
         toast.show('مصرف با مبلغ قطعی سرور ثبت شد.');
@@ -83,7 +91,7 @@ function resetForm() {
     error.value = '';
     form.value.quantity = '';
     form.value.note = '';
-    form.value.consumed_at = localDateTimeValue();
+    consumptionDate.value = localJalaliDate();
     requestKey.value = requestId();
     load();
 }
@@ -108,7 +116,7 @@ watch(() => [route.params.roomId, route.params.purchaseId], () => {
             <form v-if="!result" class="mt-5 space-y-5 rounded-3xl border border-slate-200 bg-white p-5 shadow-sm sm:p-7" @submit.prevent="submit">
                 <label class="block space-y-2"><span class="text-sm font-semibold text-slate-700">مصرف‌کننده</span><select v-model="form.consumer_member_id" class="field-input" required><option v-for="member in members" :key="member.id" :value="member.id">{{ member.display_name }}</option></select></label>
                 <label class="block space-y-2"><span class="text-sm font-semibold text-slate-700">مقدار مصرف</span><div class="flex gap-2"><input v-model="form.quantity" inputmode="decimal" dir="ltr" class="field-input text-left" placeholder="مثلاً ۲ یا ۰٫۵" required><span class="grid min-w-24 place-items-center rounded-xl bg-slate-100 px-3 text-sm font-bold text-slate-600">{{ purchase.unit_label }}</span></div><span class="block text-xs text-slate-500">حداکثر موجودی: {{ formatQuantity(remaining, purchase.unit_label) }}</span></label>
-                <label class="block space-y-2"><span class="text-sm font-semibold text-slate-700">تاریخ و زمان مصرف</span><input v-model="form.consumed_at" type="datetime-local" class="field-input" required></label>
+                <JalaliDatePicker v-model="consumptionDate" label="تاریخ مصرف (شمسی)" />
                 <label class="block space-y-2"><span class="text-sm font-semibold text-slate-700">توضیح <span class="font-normal text-slate-400">(اختیاری)</span></span><textarea v-model.trim="form.note" rows="2" class="field-input" maxlength="5000"></textarea></label>
                 <div v-if="approximateAmount !== null" class="rounded-2xl bg-sky-50 p-4 text-sm leading-6 text-sky-900">پیش‌نمایش تقریبی سهم مصرف: حدود {{ formatToman(approximateAmount) }}. تخصیص نهایی ممکن است به‌خاطر گرد کردن تجمعی یک تومان تفاوت داشته باشد.</div>
                 <p v-if="error" class="rounded-xl bg-rose-50 p-4 text-sm leading-6 text-rose-800" role="alert">{{ error }}</p>
@@ -121,7 +129,7 @@ watch(() => [route.params.roomId, route.params.purchaseId], () => {
                 <p class="mt-2 text-sm text-emerald-900">{{ members.find((member) => member.id === result.consumer_member_id)?.display_name }} به اندازه {{ formatQuantity(result.quantity_milliunits, purchase.unit_label) }} مصرف کرد.</p>
                 <p class="mt-4 text-2xl font-black text-emerald-950">{{ formatToman(result.allocated_amount_toman) }}</p>
                 <p class="mt-1 text-xs text-emerald-800">مبلغ قطعی تخصیص از پاسخ سرور</p>
-                <p class="mt-4 text-sm text-emerald-900">موجودی تازه: {{ formatQuantity(result.remaining_quantity_milliunits, purchase.unit_label) }} · {{ formatJalaliDate(result.consumed_at, true) }}</p>
+                <p class="mt-4 text-sm text-emerald-900">موجودی تازه: {{ formatQuantity(result.remaining_quantity_milliunits, purchase.unit_label) }} · {{ formatJalaliDay(result.consumed_at) }}</p>
                 <div class="mt-6 flex flex-col gap-2 sm:flex-row"><button class="btn-primary justify-center" :disabled="result.remaining_quantity_milliunits < 1" @click="resetForm">ثبت مصرف دیگری</button><RouterLink class="btn-secondary justify-center" :to="{ name: 'purchase-details', params: { roomId: route.params.roomId, purchaseId: purchase.id } }">نمایش جزئیات خرید</RouterLink></div>
             </section>
         </template>

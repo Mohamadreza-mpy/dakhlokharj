@@ -27,6 +27,7 @@ Route::middleware('auth:sanctum')->group(function (): void {
             Route::get('/purchases', [PurchaseController::class, 'index']);
             Route::post('/purchases', [PurchaseController::class, 'store']);
             Route::get('/purchases/{purchase}', [PurchaseController::class, 'show']);
+            Route::patch('/purchases/{purchase}/allocations', [PurchaseController::class, 'updateConsumers'])->middleware('can:update,room');
             Route::post('/purchases/{purchase}/void', [PurchaseController::class, 'void']);
             Route::get('/purchases/{purchase}/consumptions', [ConsumptionController::class, 'index']);
             Route::post('/purchases/{purchase}/consumptions', [ConsumptionController::class, 'store']);

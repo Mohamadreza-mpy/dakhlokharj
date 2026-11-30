@@ -48,4 +48,15 @@ class Purchase extends Model
     {
         return $this->hasMany(SharedAllocation::class);
     }
+
+    /** @return array<int, int> */
+    public function allocationAmounts(): array
+    {
+        return $this->allocations->pluck('amount_toman', 'room_member_id')->sortKeys()->all();
+    }
+
+    public function allocationVersion(): string
+    {
+        return hash('sha256', json_encode($this->allocationAmounts(), JSON_THROW_ON_ERROR));
+    }
 }

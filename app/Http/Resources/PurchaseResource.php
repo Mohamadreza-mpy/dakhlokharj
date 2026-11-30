@@ -2,6 +2,8 @@
 
 namespace App\Http\Resources;
 
+use App\Enums\PurchaseKind;
+use App\Enums\PurchaseStatus;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
 
@@ -38,6 +40,10 @@ class PurchaseResource extends JsonResource
             'status' => $this->status->value,
             'voided_at' => $this->voided_at?->toIso8601String(),
             'void_note' => $this->void_note,
+            'allocation_version' => $this->when(
+                $this->kind === PurchaseKind::Shared && $this->status === PurchaseStatus::Posted && $this->resource->relationLoaded('allocations'),
+                fn () => $this->resource->allocationVersion(),
+            ),
             'allocations' => $this->whenLoaded('allocations', fn () => $this->allocations->map(fn ($allocation): array => [
                 'id' => (int) $allocation->id,
                 'room_member_id' => (int) $allocation->room_member_id,

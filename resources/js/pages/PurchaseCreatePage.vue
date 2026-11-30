@@ -9,6 +9,7 @@ import { getMembers } from '../api/rooms.api';
 import { useToastStore } from '../stores/toast';
 import { jalaliDateToIso, localJalaliDate } from '../utils/jalali';
 import { parseInteger, requestId, toMilliUnits } from '../utils/number';
+import { calculateEqualShares } from '../utils/sharedPurchase';
 
 const route = useRoute();
 const router = useRouter();
@@ -35,17 +36,10 @@ const form = ref({
 const amount = computed(() => parseInteger(form.value.amount_toman));
 const quantityMilliUnits = computed(() => toMilliUnits(form.value.quantity));
 const selectedMembers = computed(() => [...form.value.participants].map(Number).sort((a, b) => a - b));
-const equalShares = computed(() => {
-    if (!amount.value || !selectedMembers.value.length) return [];
-    const total = BigInt(amount.value);
-    const count = BigInt(selectedMembers.value.length);
-    const base = Number(total / count);
-    const remainder = Number(total % count);
-    return selectedMembers.value.map((id, index) => ({
-        member: members.value.find((member) => member.id === id),
-        amount: base + (index < remainder ? 1 : 0),
-    }));
-});
+const equalShares = computed(() => calculateEqualShares(amount.value, selectedMembers.value).map((share) => ({
+    member: members.value.find((member) => member.id === share.room_member_id),
+    amount: share.amount_toman,
+})));
 const customTotal = computed(() => selectedMembers.value.reduce((total, id) => total + (parseInteger(form.value.shares[id]) ?? 0), 0));
 const isInventoryQuantityWhole = computed(() => !['عدد', 'بسته'].includes(form.value.unit_label) || quantityMilliUnits.value === null || quantityMilliUnits.value % 1000 === 0);
 const theoreticalUnitPrice = computed(() => {
@@ -97,7 +91,7 @@ async function submit() {
         return;
     }
     if (!form.value.payer_member_id) {
-        error.value = 'خریدار را انتخاب کنید.';
+        error.value = 'پرداخت‌کننده را انتخاب کنید.';
         return;
     }
     if (form.value.kind === 'inventory' && (!quantityMilliUnits.value || !isInventoryQuantityWhole.value)) {
@@ -105,7 +99,7 @@ async function submit() {
         return;
     }
     if (form.value.kind === 'shared' && !selectedMembers.value.length) {
-        error.value = 'حداقل یک شریک واقعی خرج را انتخاب کنید.';
+        error.value = 'حداقل یک مصرف‌کننده را انتخاب کنید.';
         return;
     }
     if (form.value.kind === 'shared' && form.value.quantity && (!form.value.unit_label || !quantityMilliUnits.value)) {
@@ -209,11 +203,11 @@ watch(() => route.params.roomId, () => {
                     </div>
                     <label v-if="form.unit_label" class="block max-w-sm space-y-2"><span class="text-sm font-semibold text-slate-700">مقدار توصیفی</span><input v-model="form.quantity" inputmode="decimal" dir="ltr" class="field-input text-left" placeholder="مثلاً ۱ یا ۰٫۵"></label>
                     <div class="rounded-2xl border border-slate-200 p-4 sm:p-5">
-                        <div class="flex flex-col gap-1 sm:flex-row sm:items-center sm:justify-between"><div><h2 class="font-extrabold text-slate-900">چه کسانی در این خرج شریک هستند؟</h2><p class="mt-1 text-xs leading-5 text-slate-500">هیچ عضوی پیش‌فرض انتخاب نشده. اگر خریدار هم مصرف کرده، نام او را هم انتخاب کنید.</p></div><span class="text-xs font-bold text-brand-700">{{ selectedMembers.length }} نفر</span></div>
+                        <div class="flex flex-col gap-1 sm:flex-row sm:items-center sm:justify-between"><div><h2 class="font-extrabold text-slate-900">مصرف‌کنندگان</h2><p class="mt-1 text-xs leading-5 text-slate-500">در تقسیم مساوی، مبلغ بر تعداد مصرف‌کنندگان انتخاب‌شده تقسیم می‌شود. پرداخت‌کننده را فقط در صورت مصرف انتخاب کنید.</p></div><span class="text-xs font-bold text-brand-700">{{ selectedMembers.length }} نفر</span></div>
                         <div v-if="members.length" class="mt-4 grid gap-2 sm:grid-cols-2">
                             <label v-for="member in members" :key="member.id" class="flex items-center gap-3 rounded-xl border border-slate-200 p-3 transition hover:border-brand-200" :class="selectedMembers.includes(member.id) ? 'bg-brand-50/70' : 'bg-white'">
                                 <input :checked="selectedMembers.includes(member.id)" type="checkbox" class="size-4 rounded border-slate-300 text-brand-600 focus:ring-brand-500" @change="toggleParticipant(member.id)">
-                                <span class="min-w-0 flex-1 truncate text-sm font-semibold text-slate-800">{{ member.display_name }}<span v-if="Number(form.payer_member_id) === member.id" class="mr-1 text-xs text-brand-700">(خریدار)</span></span>
+                                <span class="min-w-0 flex-1 truncate text-sm font-semibold text-slate-800">{{ member.display_name }}<span v-if="Number(form.payer_member_id) === member.id" class="mr-1 text-xs text-brand-700">(پرداخت‌کننده)</span></span>
                                 <input v-if="form.share_mode === 'custom' && selectedMembers.includes(member.id)" v-model="form.shares[member.id]" type="text" inputmode="numeric" dir="ltr" class="w-28 rounded-lg border border-slate-200 px-2 py-2 text-left text-sm" aria-label="مبلغ سهم به تومان" placeholder="سهم تومان" @click.stop>
                             </label>
                         </div>

@@ -29,7 +29,7 @@ defineProps({ purchase: { type: Object, required: true } });
             </div>
             <StockBadge v-if="purchase.kind === 'inventory' && purchase.status === 'posted'" :quantity="purchase.remaining_quantity_milliunits" :unit-label="purchase.unit_label" />
             <span v-else-if="purchase.kind === 'inventory'" class="text-xs text-slate-400">{{ formatQuantity(purchase.total_quantity_milliunits, purchase.unit_label) }}</span>
-            <span v-else class="text-xs text-slate-500">{{ purchase.allocations?.length ?? 0 }} شریک خرج</span>
+            <span v-else class="text-xs text-slate-500">{{ purchase.allocations?.length ?? 0 }} مصرف‌کننده</span>
         </div>
     </RouterLink>
 </template>

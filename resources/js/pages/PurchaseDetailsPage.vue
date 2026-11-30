@@ -1,22 +1,23 @@
 <script setup>
 import { computed, onMounted, ref, watch } from 'vue';
-import { RouterLink, useRoute, useRouter } from 'vue-router';
+import { RouterLink, useRoute } from 'vue-router';
 import ConfirmDialog from '../components/ui/ConfirmDialog.vue';
 import StockBadge from '../components/inventory/StockBadge.vue';
+import SharedPurchaseConsumersForm from '../components/purchases/SharedPurchaseConsumersForm.vue';
 import { apiError } from '../api/http';
 import { reverseConsumption } from '../api/consumptions.api';
 import { getPurchase, voidPurchase } from '../api/purchases.api';
 import { useToastStore } from '../stores/toast';
 import { formatJalaliDay } from '../utils/jalali';
-import { formatJalaliDate, formatQuantity, formatToman, requestId } from '../utils/number';
+import { formatQuantity, formatToman, requestId } from '../utils/number';
 
 const route = useRoute();
-const router = useRouter();
 const toast = useToastStore();
 const purchase = ref(null);
 const loading = ref(true);
 const error = ref('');
 const busy = ref(false);
+const editingConsumers = ref(false);
 const dialog = ref(null);
 const dialogRequestId = ref('');
 const reversedIds = computed(() => new Set((purchase.value?.consumptions ?? []).filter((entry) => entry.reverses_entry_id).map((entry) => entry.reverses_entry_id)));
@@ -24,6 +25,7 @@ const reversedIds = computed(() => new Set((purchase.value?.consumptions ?? []).
 async function load() {
     loading.value = true;
     error.value = '';
+    editingConsumers.value = false;
     try {
         purchase.value = await getPurchase(route.params.roomId, route.params.purchaseId);
     } catch (requestError) {
@@ -31,6 +33,12 @@ async function load() {
     } finally {
         loading.value = false;
     }
+}
+
+function consumersSaved(updatedPurchase) {
+    purchase.value = updatedPurchase;
+    editingConsumers.value = false;
+    toast.show('مصرف‌کنندگان و سهم‌ها به‌روز شدند.');
 }
 
 function confirmVoid() {
@@ -82,7 +90,7 @@ watch(() => [route.params.roomId, route.params.purchaseId], load);
                 </div>
                 <div class="flex flex-wrap gap-2">
                     <RouterLink v-if="purchase.kind === 'inventory' && purchase.status === 'posted' && purchase.remaining_quantity_milliunits > 0" class="btn-primary" :to="{ name: 'consumption-create', params: { roomId: route.params.roomId, purchaseId: purchase.id } }">ثبت مصرف</RouterLink>
-                    <button v-if="purchase.status === 'posted'" class="btn-danger" @click="confirmVoid">ابطال خرید</button>
+                    <button v-if="purchase.status === 'posted'" class="btn-danger" :disabled="editingConsumers" @click="confirmVoid">ابطال خرید</button>
                 </div>
             </header>
 
@@ -95,8 +103,12 @@ watch(() => [route.params.roomId, route.params.purchaseId], load);
             </div>
 
             <div v-if="purchase.kind === 'shared'" class="mt-5 rounded-3xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6">
-                <div><h2 class="section-title">سهم شرکای خرج</h2><p class="section-subtitle">سهم خریدار هم ثبت می‌شود، اما بدهی به خودش ایجاد نمی‌کند.</p></div>
-                <div v-if="purchase.allocations?.length" class="mt-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+                <div class="flex flex-wrap items-center justify-between gap-3">
+                    <h2 id="shared-consumers-title" class="section-title">سهم مصرف‌کنندگان</h2>
+                    <button v-if="purchase.status === 'posted' && !editingConsumers" type="button" class="btn-secondary" @click="editingConsumers = true">ویرایش مصرف‌کنندگان</button>
+                </div>
+                <SharedPurchaseConsumersForm v-if="editingConsumers" :purchase="purchase" :room-id="route.params.roomId" @cancel="editingConsumers = false" @refresh="load" @saved="consumersSaved" />
+                <div v-else-if="purchase.allocations?.length" class="mt-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
                     <div v-for="allocation in purchase.allocations" :key="allocation.id" class="flex items-center justify-between rounded-2xl bg-slate-50 p-4"><span class="font-bold text-slate-800">{{ allocation.member_name }}</span><span class="font-black text-slate-900">{{ formatToman(allocation.amount_toman) }}</span></div>
                 </div>
                 <p v-else class="mt-4 text-sm text-slate-500">سهمی برای این خرج ثبت نشده است.</p>
@@ -112,7 +124,7 @@ watch(() => [route.params.roomId, route.params.purchaseId], load);
                                 <td class="px-3 py-3 font-semibold text-slate-800">{{ entry.consumer_name }}</td>
                                 <td class="px-3 py-3">{{ formatQuantity(Math.abs(entry.quantity_milliunits), purchase.unit_label) }}</td>
                                 <td class="px-3 py-3 font-bold">{{ formatToman(Math.abs(entry.allocated_amount_toman)) }}<span v-if="entry.allocated_amount_toman < 0" class="mr-1 text-xs text-rose-700">(برگشت)</span></td>
-                                <td class="px-3 py-3 text-xs text-slate-500">{{ formatJalaliDate(entry.consumed_at, true) }}</td>
+                                <td class="px-3 py-3 text-xs text-slate-500">{{ formatJalaliDay(entry.consumed_at) }}</td>
                                 <td class="px-3 py-3"><span class="rounded-full px-2 py-1 text-xs font-bold" :class="entry.entry_type === 'consume' ? 'bg-emerald-50 text-emerald-700' : 'bg-amber-50 text-amber-800'">{{ entry.entry_type === 'consume' ? 'مصرف' : 'برگشت' }}</span></td>
                                 <td class="px-3 py-3"><button v-if="entry.entry_type === 'consume' && !reversedIds.has(entry.id) && purchase.status === 'posted'" class="text-xs font-bold text-rose-700" @click="confirmReverse(entry)">برگشت مصرف</button></td>
                             </tr>

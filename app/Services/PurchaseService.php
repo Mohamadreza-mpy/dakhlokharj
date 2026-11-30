@@ -84,6 +84,39 @@ class PurchaseService
         }, attempts: 3);
     }
 
+    /**
+     * @param  array{allocation_version: string, share_mode: string, participants?: array<int, int>, allocations?: array<int, array{room_member_id: int, amount_toman: int}>}  $data
+     */
+    public function updateConsumers(Room $room, int $purchaseId, array $data): Purchase
+    {
+        return DB::transaction(function () use ($room, $purchaseId, $data): Purchase {
+            Room::query()->whereKey($room->id)->lockForUpdate()->firstOrFail();
+
+            $purchase = $room->purchases()->whereKey($purchaseId)->lockForUpdate()->firstOrFail();
+
+            abort_unless($purchase->kind === PurchaseKind::Shared && $purchase->status === PurchaseStatus::Posted, 409, 'فقط مصرف‌کنندگان خرج مشترک فعال را می‌توانید ویرایش کنید.');
+            abort_unless($purchase->share_mode === $data['share_mode'], 409, 'روش تقسیم معتبر نیست. جزئیات خرج را دوباره باز کنید.');
+
+            $purchase->load('allocations');
+            $currentAmounts = $purchase->allocationAmounts();
+            $data['amount_toman'] = $purchase->amount_toman;
+            $allocationRows = $this->sharedAllocations($room, $data, array_keys($currentAmounts));
+            $newAmounts = array_column($allocationRows, 'amount_toman', 'room_member_id');
+
+            if ($newAmounts === $currentAmounts) {
+                return $this->loadPurchase($purchase);
+            }
+
+            abort_unless($purchase->allocationVersion() === $data['allocation_version'], 409, 'سهم‌ها تغییر کرده‌اند. ابتدا جزئیات خرج را تازه‌سازی کنید.');
+
+            $purchase->allocations()->whereNotIn('room_member_id', array_keys($newAmounts))->delete();
+            $changedRows = array_filter($allocationRows, fn (array $row): bool => ($currentAmounts[$row['room_member_id']] ?? null) !== $row['amount_toman']);
+            $purchase->allocations()->upsert(array_values($changedRows), ['purchase_id', 'room_member_id'], ['amount_toman']);
+
+            return $this->loadPurchase($purchase);
+        }, attempts: 3);
+    }
+
     public function void(Room $room, Purchase $purchase, User $actor, string $requestId, ?string $note = null): Purchase
     {
         return DB::transaction(function () use ($room, $purchase, $actor, $requestId, $note): Purchase {
@@ -150,18 +183,15 @@ class PurchaseService
             ->get();
     }
 
-    /** @return array<int, array{room_member_id: int, amount_toman: int}> */
-    private function sharedAllocations(Room $room, array $data): array
+    /**
+     * @param  array<int, int>  $existingConsumerIds
+     * @return array<int, array{room_member_id: int, amount_toman: int}>
+     */
+    private function sharedAllocations(Room $room, array $data, array $existingConsumerIds = []): array
     {
         if ($data['share_mode'] === 'equal') {
             $memberIds = array_map('intval', $data['participants']);
-            $members = $this->activeMembers($room, $memberIds);
-
-            if ($members->count() !== count($memberIds)) {
-                throw ValidationException::withMessages([
-                    'participants' => ['همه افراد انتخاب‌شده باید عضو فعال همین اتاق باشند.'],
-                ]);
-            }
+            $this->validateSharedConsumers($room, $memberIds, $existingConsumerIds, 'participants');
 
             return $this->costAllocationService->allocateEqually((int) $data['amount_toman'], $memberIds);
         }
@@ -173,14 +203,7 @@ class PurchaseService
             ])
             ->sortBy('room_member_id')
             ->values();
-        $memberIds = $allocations->pluck('room_member_id')->all();
-        $members = $this->activeMembers($room, $memberIds);
-
-        if ($members->count() !== count($memberIds)) {
-            throw ValidationException::withMessages([
-                'allocations' => ['همه افراد انتخاب‌شده باید عضو فعال همین اتاق باشند.'],
-            ]);
-        }
+        $this->validateSharedConsumers($room, $allocations->pluck('room_member_id')->all(), $existingConsumerIds, 'allocations');
 
         if ($allocations->sum('amount_toman') !== (int) $data['amount_toman']) {
             throw ValidationException::withMessages([
@@ -189,6 +212,26 @@ class PurchaseService
         }
 
         return $allocations->all();
+    }
+
+    /**
+     * @param  array<int, int>  $memberIds
+     * @param  array<int, int>  $existingConsumerIds
+     */
+    private function validateSharedConsumers(Room $room, array $memberIds, array $existingConsumerIds, string $field): void
+    {
+        $members = $room->members()
+            ->whereIn('id', $memberIds)
+            ->where(fn ($query) => $query->where('is_active', true)->orWhereIn('id', $existingConsumerIds))
+            ->orderBy('id')
+            ->lockForUpdate()
+            ->get(['id']);
+
+        if ($members->count() !== count($memberIds)) {
+            throw ValidationException::withMessages([
+                $field => ['همه افراد انتخاب‌شده باید عضو همین اتاق باشند. فقط اعضای فعال را می‌توانید به خرج اضافه کنید.'],
+            ]);
+        }
     }
 
     private function normalizedPurchasePayload(array $data): array

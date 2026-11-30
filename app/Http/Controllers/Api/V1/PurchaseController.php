@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Api\V1;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\StorePurchaseRequest;
 use App\Http\Requests\StorePurchaseVoidRequest;
+use App\Http\Requests\UpdatePurchaseConsumersRequest;
 use App\Http\Resources\PurchaseResource;
 use App\Models\Room;
 use App\Services\PurchaseService;
@@ -66,6 +67,11 @@ class PurchaseController extends Controller
             ->firstOrFail();
 
         return new PurchaseResource($purchase);
+    }
+
+    public function updateConsumers(UpdatePurchaseConsumersRequest $request, Room $room, int $purchase, PurchaseService $purchaseService): PurchaseResource
+    {
+        return new PurchaseResource($purchaseService->updateConsumers($room, $purchase, $request->validated()));
     }
 
     public function void(StorePurchaseVoidRequest $request, Room $room, int $purchase, PurchaseService $purchaseService): PurchaseResource

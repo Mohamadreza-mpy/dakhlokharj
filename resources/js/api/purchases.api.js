@@ -15,6 +15,11 @@ export async function createPurchase(roomId, payload) {
     return data.data;
 }
 
+export async function updatePurchaseConsumers(roomId, purchaseId, payload) {
+    const { data } = await http.patch(`/api/v1/rooms/${roomId}/purchases/${purchaseId}/allocations`, payload);
+    return data.data;
+}
+
 export async function voidPurchase(roomId, purchaseId, payload) {
     const { data } = await http.post(`/api/v1/rooms/${roomId}/purchases/${purchaseId}/void`, payload);
     return data.data;

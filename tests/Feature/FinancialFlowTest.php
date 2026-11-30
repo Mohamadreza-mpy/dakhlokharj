@@ -55,6 +55,26 @@ it('allocates the next egg as 16667 toman using the cumulative remainder', funct
         ->and($entry->result_remaining_quantity_milliunits)->toBe(27000);
 });
 
+it('preserves the selected day when consumption is submitted with a date only', function () {
+    [$owner, $room, $members] = financeFixture();
+    $purchase = financeInventory($room, $owner, $members['وحید']);
+    $purchaseUrl = "/api/v1/rooms/{$room->id}/purchases/{$purchase->id}";
+    $consumedOn = '2026-10-13';
+
+    $response = $this->actingAs($owner)->postJson($purchaseUrl.'/consumptions', [
+        'request_id' => (string) Str::uuid(),
+        'consumer_member_id' => $members['محمدرضا']->id,
+        'quantity_milliunits' => 1000,
+        'consumed_at' => $consumedOn,
+    ]);
+
+    $response->assertCreated()
+        ->assertJsonPath('data.consumed_at', fn (string $consumedAt): bool => str_starts_with($consumedAt, $consumedOn.'T'));
+
+    $this->getJson($purchaseUrl)->assertOk()
+        ->assertJsonPath('data.consumptions.0.consumed_at', $response->json('data.consumed_at'));
+});
+
 it('allocates the full purchase amount across multiple inventory consumption events', function () {
     [$owner, $room, $members] = financeFixture();
     $purchase = financeInventory($room, $owner, $members['وحید']);

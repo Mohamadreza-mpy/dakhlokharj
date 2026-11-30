@@ -96,7 +96,7 @@ watch(() => route.params.roomId, load);
                     <p v-if="error" class="rounded-xl bg-rose-50 p-3 text-sm leading-6 text-rose-800">{{ error }}</p>
                     <button class="btn-primary w-full justify-center" :disabled="busy">{{ busy ? 'در حال ثبت…' : 'افزودن عضو' }}</button>
                 </form>
-                <div class="mt-5 rounded-2xl bg-brand-50 p-4 text-sm leading-6 text-brand-800">هر فرد را فقط وقتی در خرج مشترک شریک کنید که واقعاً از هزینه استفاده کرده باشد.</div>
+                <div class="mt-5 rounded-2xl bg-brand-50 p-4 text-sm leading-6 text-brand-800">در خرج مشترک، فقط افرادی را که مصرف کرده‌اند به‌عنوان مصرف‌کننده انتخاب کنید.</div>
             </section>
 
             <section class="rounded-3xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6">
