@@ -4,7 +4,7 @@ import { RouterLink, useRoute } from 'vue-router';
 import { getDashboard } from '../api/rooms.api';
 import { apiError } from '../api/http';
 import BalanceCard from '../components/balances/BalanceCard.vue';
-import PurchaseCard from '../components/purchases/PurchaseCard.vue';
+import GroupChargeForm from '../components/purchases/GroupChargeForm.vue';
 import { useToastStore } from '../stores/toast';
 import { formatJalaliDate, formatToman } from '../utils/number';
 
@@ -46,6 +46,8 @@ watch(() => route.params.roomId, load);
                 <article class="stat-card"><span class="stat-icon bg-violet-50 text-violet-700">⇄</span><p class="stat-label">پرداخت‌های واقعی ثبت‌شده</p><p class="stat-value">{{ formatToman(dashboard.stats.net_settled_toman) }}</p><p class="mt-1 text-xs text-slate-400">{{ dashboard.stats.settlements_count }} پرداخت</p></article>
                 <article class="stat-card"><span class="stat-icon bg-amber-50 text-amber-700">↗</span><p class="stat-label">حساب‌های باز دوبه‌دو</p><p class="stat-value">{{ dashboard.stats.open_accounts_count }} حساب</p></article>
             </div>
+
+            <GroupChargeForm :key="dashboard.room.id" :room-id="dashboard.room.id" :open-balances="dashboard.open_balances" @saved="load" />
 
             <div class="mt-6 grid gap-5 xl:grid-cols-[1.1fr_.9fr]">
                 <section class="space-y-5">
